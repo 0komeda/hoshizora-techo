@@ -374,6 +374,7 @@ h2{font-size:1.0625rem;line-height:1.4}
 <div class="toast" id="toast" role="status" hidden><span id="toastMsg"></span><button id="undoBtn">元に戻す</button></div>
 
 <script>
+if(typeof window.claude==="undefined"){window.claude={use:()=>Promise.resolve(null)}}
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
