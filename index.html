@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ほしぞら手帖</title>
 <meta name="claude:search" content="自分のペースで人生を豊かにするための、自分専用のデジタル手帳。開くとすぐ1行日記が書け、今日のエネルギー、やりたいことリスト（まだ／叶えた）、0歳から設定した年齢までを星空のカプセルで表す人生メーターがあります。夕暮れの青空と淡いラベンダー、透明感のある白いカードの、幻想的で大人かわいい見た目です。文字の大きさ、落ち着いた色、動きの停止、ライト／ダークの切り替え、バックアップと復元ができます。ジャーナル、バケットリスト、ライフログとも呼ばれます。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#2c3658">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -132,7 +135,7 @@ input:focus,textarea:focus{border-color:var(--hi);outline:none;box-shadow:0 0 0 
   <div class="card diary">
     <h2>今日よかったこと</h2>
     <p class="how">小さな幸せを、ひとつだけ。</p>
-    <div class="dwrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><textarea id="diaryText" rows="1" placeholder="今日はどんなことがよかった？" aria-label="今日よかったこと"></textarea></div>
+    <div class="dwrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><textarea id="diaryText" rows="1" maxlength="5000" placeholder="今日はどんなことがよかった？" aria-label="今日よかったこと"></textarea></div>
     <div class="status"><span id="diaryMsg" aria-live="polite"></span><span id="diaryLen"></span></div>
   </div>
 
@@ -374,7 +377,8 @@ h2{font-size:1.0625rem;line-height:1.4}
 <div class="toast" id="toast" role="status" hidden><span id="toastMsg"></span><button id="undoBtn">元に戻す</button></div>
 
 <script>
-if(typeof window.claude==="undefined"){window.claude={use:()=>Promise.resolve(null)}}
+const STANDALONE=typeof window.claude==="undefined"; // Claude の外で開いている
+if(STANDALONE)window.claude={use:()=>Promise.resolve(null)};
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -393,7 +397,12 @@ const KINDS=['diary','habits','wishes','settings'];
 /* ---- 保存 ---- */
 let db=null,base=null,cloud=false;
 const LS='yutaka-v1';
-const lsLoad=()=>{try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j)KINDS.forEach(k=>S[k]=j[k]||{})}catch(e){}};
+const lsLoad=()=>{
+  let raw=null;try{raw=localStorage.getItem(LS)}catch(e){}
+  if(!raw)return;
+  try{const j=JSON.parse(raw);KINDS.forEach(k=>S[k]=j[k]||{})}
+  catch(e){try{localStorage.setItem(LS+'-broken',raw)}catch(e){}} // 読めないデータも上書きで消さず、別名で残す
+};
 const lsSave=()=>{try{localStorage.setItem(LS,JSON.stringify(S));return true}catch(e){return false}};
 function write(kind,id,obj){
   if(obj===null)delete S[kind][id];else S[kind][id]=obj;
@@ -403,7 +412,10 @@ function write(kind,id,obj){
 function put(kind,id,obj){const p=write(kind,id,obj);render();return p}
 function setStore(t){$('storeMsg').textContent=t}
 lsLoad();
-setStore('いまは、この端末のブラウザの中に保存しています。');
+setStore('いまは、この端末のブラウザの中に保存しています。長く開かないと消えることがあるので、ホーム画面への追加と、ときどきのバックアップがおすすめです。');
+try{navigator.storage.persist().catch(()=>{})}catch(e){} // 自動で消されにくくするよう、ブラウザに頼む
+// 別のタブで書いた内容を取り込み、古い内容で上書きしないようにする
+addEventListener('storage',e=>{if(e.key===LS&&e.newValue&&!cloud){lsLoad();render()}});
 (async()=>{
   try{
     const [d,u]=await Promise.all([claude.use('db'),claude.use('user')]);
@@ -431,8 +443,10 @@ const goal=()=>{const g=prefs().goal;return g===undefined||g===null||g===''?100:
 const check='<svg viewBox="0 0 24 24" fill="none" stroke="#2c3658" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const TIPS={1:'今日はゆっくりする日。何もしなくて大丈夫です。',2:'いつもどおりで大丈夫です。',3:'余裕があれば、やりたいことを眺めてみるのもいいかもしれません。'};
 const EX=['オーロラを見る','一人旅をする','親に手紙を書く','楽器をひとつ弾けるようにする','星空の下でキャンプ','好きな作家に会いに行く','朝日を見に行く','行ったことのない町を歩く'];
+let day=today(); // 画面に表示している日
 let wishFilter='todo',lastMemory='',openWish=new Set();
 
+function showDate(){const n=parse(day);$('today').textContent=n.getFullYear()+'年'+(n.getMonth()+1)+'月'+n.getDate()+'日（'+WD[n.getDay()]+'）'}
 function applyPrefs(){
   const p=prefs(),r=document.documentElement;
   ['bigtext','calm','still','simple'].forEach(k=>{r.classList.toggle(k,!!p[k]);const b=document.querySelector('[data-p='+k+']');if(b){b.setAttribute('aria-checked',!!p[k]);b.querySelector('span').textContent=p[k]?'オン':'オフ'}});
@@ -443,7 +457,7 @@ function applyPrefs(){
 
 function render(){
   applyPrefs();
-  const t=today(),ws=wishArr(),doneW=ws.filter(w=>w.done).length,todo=ws.length-doneW,ym=t.slice(0,7);
+  const t=day,ws=wishArr(),doneW=ws.filter(w=>w.done).length,todo=ws.length-doneW,ym=t.slice(0,7);
   const written=Object.keys(S.diary).filter(k=>S.diary[k]&&S.diary[k].text);
   $('sMonth').innerHTML=written.filter(k=>k.startsWith(ym)).length+'<small>日</small>';
   $('sTotal').innerHTML=written.length+'<small>日</small>';
@@ -518,22 +532,34 @@ $('undoBtn').onclick=()=>{if(undo){put(undo.kind,undo.id,undo.obj);undo=null}$('
 
 /* ---- 日記（自動保存） ---- */
 let saveT=0;
+// 書きかけの日記をすぐ保存する
+function flushDiary(){clearTimeout(saveT);if($('diaryText').dataset.dirty)return saveDiary()}
+// 開いたまま日付が変わったら、書きかけを元の日に保存してから新しい日に切り替える
+function checkDay(){
+  if(today()===day)return;
+  flushDiary();
+  day=today();$('diaryText').value='';$('diaryMsg').textContent='';
+  showDate();render();$('diaryText').value=(S.diary[day]&&S.diary[day].text)||'';grow();
+}
+document.addEventListener('visibilitychange',()=>{document.hidden?flushDiary():checkDay()});
+addEventListener('pagehide',flushDiary);
+setInterval(()=>{if(document.activeElement!==$('diaryText'))checkDay()},60000);
 function grow(){const ta=$('diaryText');ta.style.height='auto';ta.style.height=Math.max(ta.scrollHeight+2,56)+'px'}
 async function saveDiary(){
-  const ta=$('diaryText'),v=ta.value.trim(),t=today(),cur=S.diary[t]||{};
+  const ta=$('diaryText'),v=ta.value.trim(),t=day,cur=S.diary[t]||{};
   delete ta.dataset.dirty;
   if((cur.text||'')===v){render();return}
-  const ok=await put('diary',t,(!v&&!cur.energy)?null:{...cur,text:v.slice(0,500),at:Date.now()});
-  $('diaryMsg').innerHTML=ok?(v?'<b>✓ 保存済み（'+hm()+'）</b>':''):'保存できませんでした。もう一度書くと再度保存します。';
+  const ok=await put('diary',t,(!v&&!cur.energy)?null:{...cur,text:v.slice(0,5000),at:Date.now()});
+  if(t===day)$('diaryMsg').innerHTML=ok?(v?'<b>✓ 保存済み（'+hm()+'）</b>':''):'保存できませんでした。もう一度書くと再度保存します。';
 }
 $('diaryText').addEventListener('input',e=>{e.target.dataset.dirty='1';grow();$('diaryMsg').textContent='書いています…';$('diaryLen').textContent=e.target.value.length?e.target.value.length+'文字':'';clearTimeout(saveT);saveT=setTimeout(saveDiary,900)});
-$('diaryText').addEventListener('blur',()=>{clearTimeout(saveT);if($('diaryText').dataset.dirty)saveDiary()});
+$('diaryText').addEventListener('blur',flushDiary);
 $('randomBtn').onclick=()=>{
-  const ks=Object.keys(S.diary).filter(k=>k!==today()&&S.diary[k]&&S.diary[k].text);if(!ks.length)return;
+  const ks=Object.keys(S.diary).filter(k=>k!==day&&S.diary[k]&&S.diary[k].text);if(!ks.length)return;
   lastMemory=ks[Math.floor(Math.random()*ks.length)];
   $('memory').innerHTML='<div class="muted">'+esc(fmt(lastMemory))+' のあなた</div><div class="hand" style="font-size:1.15rem">'+esc(S.diary[lastMemory].text)+'</div>';
 };
-$('energy').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=today(),cur=S.diary[t]||{},v=+b.dataset.e;put('diary',t,{...cur,energy:cur.energy===v?0:v,text:cur.text||''})};
+$('energy').onclick=e=>{const b=e.target.closest('button');if(!b)return;checkDay();const t=day,cur=S.diary[t]||{},v=+b.dataset.e;put('diary',t,{...cur,energy:cur.energy===v?0:v,text:cur.text||''})};
 
 /* ---- やりたいこと ---- */
 const addWish=n=>{n=n.trim();if(!n)return;put('wishes',uid(),{text:n.slice(0,60),done:false,step:'',created:Date.now()});toast('「'+n+'」を追加しました')};
@@ -560,9 +586,19 @@ document.addEventListener('click',e=>{
 const backupText=()=>JSON.stringify({app:'yutaka-techo',version:1,savedAt:new Date().toISOString(),data:{diary:S.diary,habits:S.habits,wishes:S.wishes,settings:S.settings}});
 const fname=()=>'hoshizora-techo-'+today()+'.json';
 let dl=null;
-claude.use('downloads').then(x=>{dl=x;$('dlBtn').hidden=!x}).catch(()=>{});
+// Claude の外（GitHub Pages など）では、ブラウザの機能でファイルに保存する
+const browserDl={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}};
+claude.use('downloads').then(x=>{dl=x||(STANDALONE?browserDl:null);$('dlBtn').hidden=!dl}).catch(()=>{});
 $('dlBtn').onclick=async()=>{try{await dl.save({filename:fname(),data:backupText()});$('backupMsg').textContent='ファイルに保存しました（'+fname()+'）。'}catch(e){$('backupMsg').textContent='ファイルに保存できませんでした。「文字でコピー」もお使いいただけます。'}};
 $('copyBtn').onclick=async()=>{try{await navigator.clipboard.writeText(backupText());$('backupMsg').textContent='コピーしました。メモアプリなどに貼り付けて残しておけます。'}catch(e){$('backupBox').value=backupText();$('backupBox').closest('details').open=true;$('backupMsg').textContent='自動でコピーできなかったため、下の欄に表示しました。全部選んでコピーしてください。'}};
+// 復元する1件の形を確かめる（壊れた項目で画面が動かなくなるのを防ぐ）
+const str=v=>typeof v==='string',opt=v=>v===undefined||v===null||str(v);
+const VALID={
+  diary:(id,v)=>/^\d{4}-\d{2}-\d{2}$/.test(id)&&opt(v.text),
+  wishes:(id,v)=>str(v.text)&&opt(v.step)&&opt(v.doneAt),
+  habits:()=>true,
+  settings:(id,v)=>id!=='me'||!v.birth||/^\d{4}-\d{2}-\d{2}$/.test(v.birth)
+};
 function askRestore(txt){
   let j;try{j=JSON.parse(txt)}catch(e){$('backupMsg').textContent='バックアップの形式ではないようです。内容を確かめてください。';return}
   const d=j&&j.data;if(!d||typeof d!=='object'){$('backupMsg').textContent='バックアップの形式ではないようです。内容を確かめてください。';return}
@@ -571,9 +607,9 @@ function askRestore(txt){
   $('noRestore').onclick=()=>{$('confirmBox').innerHTML='';$('backupMsg').textContent='復元をやめました。'};
   $('doRestore').onclick=async()=>{
     $('confirmBox').innerHTML='';$('backupMsg').textContent='読み込んでいます…';
-    let c=0;
-    for(const k of KINDS){const src=d[k];if(!src||typeof src!=='object')continue;for(const id of Object.keys(src)){const v=src[id];if(v&&typeof v==='object'&&!/[\/]/.test(id)){await write(k,id,v);c++}}}
-    render();$('backupMsg').textContent=c+'件を読み込みました。';
+    let c=0,ng=0;
+    for(const k of KINDS){const src=d[k];if(!src||typeof src!=='object')continue;for(const id of Object.keys(src)){const v=src[id];if(v&&typeof v==='object'&&!id.includes('/')&&VALID[k](id,v)&&await write(k,id,v))c++;else ng++}}
+    render();$('backupMsg').textContent=c+'件を読み込みました。'+(ng?ng+'件は読み込めませんでした。':'');
   };
 }
 $('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(askRestore);e.target.value=''};
@@ -593,9 +629,7 @@ function route(){
 $('gear').onclick=()=>{location.hash=location.hash==='#prefs'?prev:'prefs'};
 $('closePrefs').onclick=()=>{location.hash=prev};
 addEventListener('hashchange',route);
-const n=new Date();
-$('today').textContent=n.getFullYear()+'年'+(n.getMonth()+1)+'月'+n.getDate()+'日（'+WD[n.getDay()]+'）';
-route();render();
+showDate();route();render();
 }
 </script>
 </body>
