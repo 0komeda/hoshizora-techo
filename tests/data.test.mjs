@@ -42,6 +42,23 @@ test("クラウドは、成功した件数だけを数える", async () => {
   assert.ok(r.error);
 });
 
+test("クラウドは、同じ項目を順番に保存し、古い控えの内容では始めない", async () => {
+  let running = 0, most = 0; const log = [], subs = [];
+  const db = {
+    doc: () => ({ set: async o => { most = Math.max(most, ++running); await new Promise(r => setTimeout(r, 5)); log.push(o.n); running--; } }),
+    collection: () => ({ onSnapshot: f => subs.push(f) })
+  };
+  const store = createCloudStore(db, "u");
+  await Promise.all([1, 2, 3].map(n => store.save("diary", "d", { n })));
+  assert.deepEqual([most, log], [1, [1, 2, 3]]);
+
+  const got = [];
+  store.watch((k, o) => got.push([k, Object.keys(o).length]), () => {});
+  const snap = (fromCache, n) => ({ metadata: { fromCache }, docs: Array.from({ length: n }, (_, i) => ({ id: "x" + i, data: () => ({}) })) });
+  subs[0](snap(true, 1)); subs[0](snap(false, 2)); subs[0](snap(true, 3));
+  assert.deepEqual(got, [["diary", 2], ["diary", 3]]);
+});
+
 test("読み込み前に書いた日記は、クラウドの内容を消さずに合わせる", () => {
   const m = (c, x) => mergeEarly("diary", c, x);
   assert.equal(m({ text: "朝の散歩", energy: 2 }, { text: "昼ごはん" }).text, "朝の散歩\n昼ごはん");

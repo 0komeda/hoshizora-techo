@@ -33,6 +33,13 @@
 | `app.js` | 表示と操作 |
 | `tests/` | 保存と復元のテスト |
 
+### Claude 版
+
+コードは同じものを使う。`window.claude` があるかどうかで、保存先を自動で選ぶ。`index.html` だけは、Claude の中で使えない次の行を除いてある。
+
+- `manifest.webmanifest`・`apple-touch-icon`・`theme-color`（ホーム画面への追加用）
+- Google Fonts の行の `media="print" onload=…`（普通の読み込みにする）
+
 ## 採用しなかった候補
 
 | 候補 | 理由 |

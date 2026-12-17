@@ -36,9 +36,14 @@ function createLocalStore(ls){
 /* Claude のアーティファクトで開いたときの、自分専用のクラウド */
 function createCloudStore(db,uid){
   const base='data/users/'+uid+'/lists/';
+  const last={}; // 同じ項目への保存は、前の保存が終わってから順に行う
   const save=(kind,id,obj)=>{
-    const ref=db.doc(base+kind+'/'+id);
-    return Promise.resolve(obj===null?ref.delete():ref.set(obj)).then(()=>null,()=>'通信を確認してから、もう一度お試しください。');
+    const path=base+kind+'/'+id;
+    const p=(last[path]||Promise.resolve()).then(()=>{const ref=db.doc(path);return obj===null?ref.delete():ref.set(obj)})
+      .then(()=>null,()=>'通信を確認してから、もう一度お試しください。');
+    last[path]=p;
+    p.then(()=>{if(last[path]===p)delete last[path]});
+    return p;
   };
   return {
     name:'cloud',
@@ -52,9 +57,12 @@ function createCloudStore(db,uid){
       return {ok,error};
     },
     // 種類ごとに最新の内容を受け取る。変わるたびに呼ばれる
+    // 最初の1回は、手元に残っていた古い内容（fromCache）では始めない。ほかの端末で書いた新しい内容を上書きしないため
     watch(onData,onError){
+      const fresh={};
       KINDS.forEach(k=>db.collection(base+k).onSnapshot(snap=>{
-        if(snap.metadata&&snap.metadata.fromCache&&!snap.docs.length)return;
+        if(!fresh[k]&&snap.metadata&&snap.metadata.fromCache)return;
+        fresh[k]=true;
         const o={};snap.docs.forEach(x=>o[x.id]=Object.assign({},x.data()));
         onData(k,o);
       },onError));
